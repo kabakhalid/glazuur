@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Glazuurstudie - 21-punts driehoek</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root { --ink:#18201d; --muted:#747b77; --line:#dedfd9; --paper:#f4f5f1; --panel:#fff; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:var(--paper); color:var(--ink); font-family:Inter,"Segoe UI",system-ui,sans-serif; }
+    button,input,select { font:inherit; }
+    .topbar { min-height:76px; display:flex; align-items:center; justify-content:space-between; padding:10px 32px; gap:12px; background:var(--panel); border-bottom:1px solid var(--line); }
+    .brand { display:flex; align-items:center; gap:14px; }
+    .brand-mark { width:38px; height:38px; border-radius:50%; background:conic-gradient(#6b1a2a 0 33%,#7b2d6e 33% 66%,#c0211e 66%); box-shadow:inset 0 0 0 7px rgba(255,255,255,.72); }
+    .brand h1 { margin:0; font-size:17px; }
+    .brand p { margin:4px 0 0; color:var(--muted); font-size:12px; }
+    .top-actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; align-items:center; }
+    .sync { display:inline-flex; align-items:center; gap:6px; font-size:11px; font-weight:700; padding:6px 10px; border-radius:20px; background:#f0f1ed; }
+    .sync i { width:8px; height:8px; border-radius:50%; background:#9aa09b; }
+    .sync.saved i { background:#3fae6a; } .sync.syncing i { background:#e0a21b; animation:pulse 1s infinite; } .sync.error i { background:#c8443a; } .sync.offline i,.sync.signedout i { background:#9aa09b; }
+    @keyframes pulse { 50% { opacity:.25; } }
+    .login-dialog { width:min(400px,calc(100% - 32px)); border:0; border-radius:16px; padding:24px; box-shadow:0 18px 60px rgba(0,0,0,.28); }
+    .login-dialog::backdrop { background:rgba(20,27,23,.58); }
+    .login-dialog h2 { margin:0 0 6px; font-size:18px; } .login-dialog label { margin-top:12px; }
+    .login-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+    #loginMsg { margin-top:10px; font-size:12px; min-height:16px; color:var(--muted); }
+    .btn { border:1px solid var(--line); background:#fff; border-radius:8px; min-height:36px; padding:8px 12px; cursor:pointer; color:var(--ink); }
+    .btn.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
+    .layout { display:grid; grid-template-columns:minmax(500px,1fr) 390px; min-height:calc(100vh - 76px); }
+    .workspace { padding:26px 32px 36px; min-width:0; }
+    .aside { background:var(--panel); border-left:1px solid var(--line); padding:24px 24px 32px; overflow-y:auto; }
+    .toolbar { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin-bottom:20px; }
+    .eyebrow { color:var(--muted); font-size:10px; font-weight:800; letter-spacing:1.2px; text-transform:uppercase; }
+    .toolbar h2 { margin:5px 0 0; font-size:20px; }
+    .toolbar-controls { display:flex; gap:8px; }
+    .toolbar-controls select { width:auto; min-width:190px; }
+    .toggle { min-height:34px; border:1px solid var(--line); background:#fff; border-radius:7px; padding:7px 10px; cursor:pointer; font-size:12px; }
+    .toggle.active { background:#e8ece7; border-color:#aab8ad; }
+    .canvas { background:#fff; border:1px solid var(--line); border-radius:14px; min-height:500px; padding:30px 24px 24px; display:flex; align-items:center; justify-content:center; position:relative; overflow:hidden; }
+    .triangle-wrap { position:relative; width:470px; max-width:100%; }
+    .triangle { display:flex; flex-direction:column; align-items:center; gap:10px; }
+    .triangle-row { display:flex; justify-content:center; gap:10px; width:100%; }
+    .tile { width:64px; height:64px; border:2px solid rgba(255,255,255,.8); border-radius:9px; cursor:pointer; position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:0 3px 9px rgba(31,38,34,.15); transition:transform .16s,box-shadow .16s; }
+    .tile:hover { transform:translateY(-2px); box-shadow:0 7px 16px rgba(31,38,34,.2); }
+    .tile:focus-visible { outline:3px solid #2f6fed; outline-offset:3px; }
+    .tile.selected { outline:3px solid var(--ink); outline-offset:3px; }
+    .tile .mix { text-align:center; font-size:9px; line-height:1.25; font-weight:800; text-shadow:0 1px 3px rgba(0,0,0,.2); }
+    .tile .scan { position:absolute; right:5px; top:5px; width:7px; height:7px; border-radius:50%; background:#72d89a; border:1px solid rgba(0,0,0,.45); }
+    .pole { position:absolute; font-size:11px; font-weight:800; }
+    .pole-a { top:-21px; left:50%; transform:translateX(-50%); color:#6b1a2a; }
+    .pole-b { bottom:-20px; left:2%; color:#7b2d6e; }
+    .pole-c { bottom:-20px; right:2%; color:#c0211e; }
+    .legend { display:flex; gap:18px; justify-content:center; margin-top:38px; color:var(--muted); font-size:11px; }
+    .legend span { display:flex; align-items:center; gap:6px; }
+    .swatch { width:9px; height:9px; border-radius:3px; }
+    .section { padding-bottom:20px; margin-bottom:20px; border-bottom:1px solid var(--line); }
+    .section:last-child { border:0; }
+    .section-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+    .section-head h3 { margin:0; font-size:13px; }
+    .section-head .batch-line { display:grid; grid-template-columns:auto 72px; gap:8px; align-items:center; }
+    .ratio { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:12px; }
+    .ratio-card { border:1px solid var(--line); border-radius:8px; padding:9px; text-align:center; }
+    .ratio-card strong { display:block; font-size:17px; }
+    .ratio-card span { display:block; margin-top:2px; color:var(--muted); font-size:9px; }
+    .ratio-bar { height:12px; display:flex; border-radius:6px; overflow:hidden; }
+    .ratio-bar i { display:block; height:100%; }
+    .field-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    label { display:block; color:var(--muted); font-size:10px; font-weight:700; margin-bottom:4px; }
+    input,select { width:100%; height:38px; border:1px solid var(--line); border-radius:7px; background:#fff; padding:8px 9px; color:var(--ink); outline:none; }
+    input:focus { border-color:#8f9f94; box-shadow:0 0 0 3px rgba(120,156,134,.12); }
+    .lab-row { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-top:8px; }
+    .lab-modes { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px; }
+    .lab-mode { border:1px solid var(--line); background:#fff; border-radius:7px; min-height:32px; cursor:pointer; font-size:10px; color:var(--muted); }
+    .lab-mode.active { border-color:#8f9f94; background:#e8ece7; color:var(--ink); font-weight:800; }
+    .lab-card { background:#f7f8f5; border:1px solid #eaebe6; border-radius:8px; padding:8px; text-align:center; }
+    .lab-card span { display:block; color:var(--muted); font-size:9px; }
+    .lab-card strong { display:block; margin-top:3px; font-size:15px; }
+    .match-note { margin:0 0 10px; color:var(--muted); font-size:10px; line-height:1.45; }
+    .match-result { margin-top:10px; }
+    .match-item { width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px; border:1px solid var(--line); background:#fff; border-radius:8px; padding:9px; margin-top:6px; cursor:pointer; text-align:left; color:var(--ink); }
+    .match-item:hover { border-color:#8f9f94; background:#f7f8f5; }
+    .match-item strong { font-size:11px; }
+    .match-item span { display:block; margin-top:3px; color:var(--muted); font-size:9px; }
+    .match-distance { white-space:nowrap; font-size:10px; font-weight:800; }
+    .blend-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .blend-grid .wide { grid-column:1 / -1; }
+    .blend-summary { margin:10px 0; padding:9px; background:#f7f8f5; border:1px solid #eaebe6; border-radius:8px; font-size:11px; line-height:1.55; }
+    .color-preview { display:flex; align-items:center; gap:8px; margin-top:7px; color:var(--muted); font-size:9px; }
+    .color-chip { width:64px; height:44px; flex:none; border:1px solid rgba(0,0,0,.2); border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,.12); }
+    .color-dialog { width:min(440px,calc(100% - 32px)); border:0; border-radius:16px; padding:24px; color:var(--ink); box-shadow:0 18px 60px rgba(0,0,0,.28); }
+    .color-dialog::backdrop { background:rgba(20,27,23,.58); }
+    .color-dialog-head { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .color-dialog h2 { margin:0; font-size:18px; }
+    .color-dialog-swatch { height:230px; margin:18px 0 12px; border:1px solid rgba(0,0,0,.18); border-radius:12px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 5px 16px rgba(0,0,0,.12); }
+    .color-dialog p { margin:8px 0 0; color:var(--muted); font-size:12px; line-height:1.5; }
+    .recipe { width:100%; border-collapse:collapse; font-size:11px; }
+    .recipe th { color:var(--muted); font-size:9px; text-align:right; border-bottom:1px solid var(--line); padding:6px 5px; }
+    .recipe th:first-child,.recipe td:first-child { text-align:left; }
+    .recipe td { border-bottom:1px solid #eff0ec; padding:7px 5px; text-align:right; }
+    .recipe td:first-child { font-weight:600; }
+    .status { display:inline-block; padding:4px 7px; border-radius:20px; font-size:9px; font-weight:800; }
+    .status.good { background:#e5f3e9; color:#3d7751; }
+    .status.warn { background:#fff1d2; color:#92651d; }
+    .status.bad { background:#fae5e3; color:#a33d35; }
+    .empty { color:var(--muted); font-size:11px; text-align:center; padding:12px 4px; background:#f7f8f5; border-radius:8px; }
+    @media(max-width:980px){ .layout{grid-template-columns:1fr}.aside{border-left:0;border-top:1px solid var(--line)} }
+    @media(max-width:620px){ .topbar{height:auto;padding:16px;align-items:flex-start;flex-direction:column;gap:12px}.top-actions{display:flex;flex-wrap:wrap}.top-actions #backupStatus{width:100%}.workspace{padding:18px 12px}.canvas{min-height:430px;padding:24px 8px}.triangle-wrap{width:360px}.tile{width:48px;height:48px}.triangle-row{gap:5px}.toolbar{align-items:flex-start} }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark"></div><div><h1>Glazuurstudie</h1><p>21-punts mengdriehoek</p></div></div>
+    <div class="top-actions"><span class="sync offline" id="syncStatus" role="status"><i></i>Offline</span><button class="btn" id="refreshBtn">Vernieuwen</button><button class="btn" id="authBtn">Inloggen</button><span id="backupStatus" aria-live="polite" style="align-self:center;color:var(--muted);font-size:10px"></span><button class="btn primary" id="saveSharedBtn">Gedeeld bestand opslaan</button><button class="btn" id="loadSharedBtn">Gedeeld bestand laden</button><button class="btn" id="backupBtn">Backup JSON</button><button class="btn" id="restoreBtn">Backup importeren</button><input id="backupFile" type="file" accept=".json,application/json" hidden><button class="btn" id="resetBtn">Standaard herstellen</button><button class="btn primary" id="exportBtn">Exporteren</button></div>
+  </header>
+  <main class="layout">
+    <section class="workspace">
+      <div class="toolbar">
+        <div><div class="eyebrow">Kleurmatrix</div><h2 id="triangleTitle">Vuurkleuren</h2></div>
+        <div class="toolbar-controls"><select id="triangleSelect" aria-label="Kleurdriehoek kiezen"></select><button class="toggle active" id="mixBtn">Mengverhouding</button><button class="toggle" id="ncsBtn">NCS-codes</button></div>
+      </div>
+      <div class="canvas"><div class="triangle-wrap">
+        <div class="pole pole-a" id="poleA"></div><div class="pole pole-b" id="poleB"></div><div class="pole pole-c" id="poleC"></div>
+        <div class="triangle" id="triangle"></div>
+        <div class="legend" id="triangleLegend"></div>
+      </div></div>
+      <p class="match-note" id="triangleHint"></p>
+    </section>
+    <aside class="aside">
+      <div class="section"><div class="section-head"><div><div class="eyebrow">Geselecteerd plaatje</div><h3 id="selectedTitle" style="margin:5px 0 0;font-size:20px">Plaatje #1</h3></div></div><div class="ratio" id="ratioCards"></div><div class="ratio-bar" id="ratioBar"></div></div>
+      <div class="section"><div class="section-head"><h3>Colourpin SE-meting</h3><div style="display:flex;gap:6px"><button class="btn" id="clearBtn" title="Meting van dit plaatje wissen">Wissen</button><button class="btn" id="editBtn">Bewerken</button></div></div><div id="measurementView"></div></div>
+      <div class="section">
+        <div class="section-head"><h3>Zoek een kleur op LAB</h3></div>
+        <p class="match-note">Voer een doelkleur in. Het dashboard toont de dichtstbijzijnde gemeten plaatjes in dezelfde meetmodus. Dit is een benadering (ΔE*ab / CIE76), geen voorspelling van een nieuwe receptuur.</p>
+        <div class="lab-modes">
+          <button class="lab-mode active" id="targetD65">D65 / 10°</button>
+          <button class="lab-mode" id="targetD50">D50 / 2°</button>
+        </div>
+        <div class="lab-row">
+          <div><label for="targetL">Doel L*</label><input id="targetL" type="number" step=".1" placeholder="L*"></div>
+          <div><label for="targetA">Doel a*</label><input id="targetA" type="number" step=".1" placeholder="a*"></div>
+          <div><label for="targetB">Doel b*</label><input id="targetB" type="number" step=".1" placeholder="b*"></div>
+        </div>
+        <button class="btn" id="findMatchBtn" style="width:100%;margin-top:9px">Zoek dichtstbijzijnde plaatjes</button>
+        <div class="match-result" id="matchResult" aria-live="polite"></div>
+      </div>
+      <div class="section">
+        <div class="section-head"><h3>Simuleer een receptmix</h3></div>
+        <p class="match-note">Meng twee bestaande plaatjes op receptgewicht. Kies het exacte percentage van het tweede plaatje; de kleurweergave en LAB-schatting worden meteen bijgewerkt. Dit blijft een benadering: de glazuurreactie kan niet-lineair zijn.</p>
+        <div class="blend-grid">
+          <div><label for="blendBase">Basisplaatje</label><select id="blendBase"></select></div>
+          <div><label for="blendAdded">Toevoegen van plaatje</label><select id="blendAdded"></select></div>
+          <div><label for="blendPercent">Aandeel tweede plaatje (%)</label><input id="blendPercent" type="number" min="0" max="100" step="0.1" value="10"></div>
+          <div><label for="blendLabMode">LAB-meetmodus</label><select id="blendLabMode"><option value="d65">D65 / 10°</option><option value="d50" selected>D50 / 2°</option></select></div>
+        </div>
+        <div id="blendResult" aria-live="polite"></div>
+      </div>
+      <div class="section"><div class="section-head"><h3>Recept</h3><div class="batch-line"><label for="batchInput">Batch</label><input id="batchInput" type="number" min="1" value="100"></div></div><table class="recipe" id="recipeTable"></table></div>
+    </aside>
+  </main>
+  <dialog class="login-dialog" id="loginDialog" aria-labelledby="loginTitle">
+    <h2 id="loginTitle">Inloggen</h2>
+    <p class="match-note">Alleen toegestane gebruikers kunnen de gedeelde metingen zien en bewerken.</p>
+    <label for="loginEmail">E-mailadres</label><input id="loginEmail" type="email" autocomplete="username">
+    <label for="loginPassword">Wachtwoord</label><input id="loginPassword" type="password" autocomplete="current-password">
+    <div class="login-actions"><button class="btn primary" id="loginBtn" type="button">Inloggen</button><button class="btn" id="magicBtn" type="button">Inloglink mailen</button><button class="btn" id="loginCloseBtn" type="button">Lokaal werken</button></div>
+    <div id="loginMsg" aria-live="polite"></div>
+  </dialog>
+  <dialog class="color-dialog" id="blendColorDialog" aria-labelledby="blendColorTitle">
+    <div class="color-dialog-head"><h2 id="blendColorTitle">Kleurindicatie van het mengsel</h2><button class="btn" type="button" id="closeBlendColor">Sluiten</button></div>
+    <div class="color-dialog-swatch" id="blendColorSwatch"></div>
+    <p id="blendColorMeta"></p>
+    <p>Dit is een schermindicatie, geen gegarandeerde glazuurkleur. De werkelijke kleur kan afwijken na het bakken.</p>
+  </dialog>
+  <script>
+    // ===== SUPABASE INSTELLINGEN: vul hier je eigen waarden in (zie handleiding) =====
+    const SUPABASE_URL="https://njoyrlrxtikqkfbvtmyq.supabase.co";
+    const SUPABASE_ANON_KEY="sb_publishable_nieIep3Zk6NDlAmi441_vQ_QNbVTQf7";
+    // ================================================================================
+    const STORAGE_KEY="glazuur_21punts_colourpin_v1";
+    const initialTiles=[
+      {id:1,row:1,col:1,a:100,b:0,c:0,color:"#5c1824",ncs:"S 6030-R",deltaE:2.42,d65:{L:33,a:21,b:5},d50:{L:26,a:30,b:10}},
+      {id:2,row:2,col:1,a:80,b:20,c:0,color:"#642040"},{id:3,row:2,col:2,a:80,b:0,c:20,color:"#7a1a1e"},
+      {id:4,row:3,col:1,a:60,b:40,c:0,color:"#7a2a60"},{id:5,row:3,col:2,a:60,b:20,c:20,color:"#7c2538"},{id:6,row:3,col:3,a:60,b:0,c:40,color:"#9a1e1e"},
+      {id:7,row:4,col:1,a:40,b:60,c:0,color:"#8e3480"},{id:8,row:4,col:2,a:40,b:40,c:20,color:"#8a2c5c"},{id:9,row:4,col:3,a:40,b:20,c:40,color:"#9a2d38"},{id:10,row:4,col:4,a:40,b:0,c:60,color:"#b41e1e"},
+      {id:11,row:5,col:1,a:20,b:80,c:0,color:"#9e3c94"},{id:12,row:5,col:2,a:20,b:60,c:20,color:"#9a3474"},{id:13,row:5,col:3,a:20,b:40,c:40,color:"#a03050"},{id:14,row:5,col:4,a:20,b:20,c:60,color:"#b22a2a"},{id:15,row:5,col:5,a:20,b:0,c:80,color:"#c82020"},
+      {id:16,row:6,col:1,a:0,b:100,c:0,color:"#8e2a9e"},{id:17,row:6,col:2,a:0,b:80,c:20,color:"#9a2e88"},{id:18,row:6,col:3,a:0,b:60,c:40,color:"#a02c64"},{id:19,row:6,col:4,a:0,b:40,c:60,color:"#b02840"},{id:20,row:6,col:5,a:0,b:20,c:80,color:"#c42222"},{id:21,row:6,col:6,a:0,b:0,c:100,color:"#cc1a1a"}
+    ];
+    const secondInitialTiles=initialTiles.map(tile=>({
+      id:tile.id,row:tile.row,col:tile.col,a:tile.a,b:tile.b,c:tile.c,color:"#d9dbd5",
+      d65:{L:"",a:"",b:""},d50:{L:"",a:"",b:""}
+    }));
+    const triangleSets=[
+      {id:"original",title:"Vuurkleuren · 891-1 / 891-16 / 891-21",storageKey:STORAGE_KEY,baseNames:["891-1","891-16","891-21"],baseColors:["#6b1a2a","#7b2d6e","#c0211e"],bases:{"891-1":{Z34083:100,"Al2O3 CL370":5,K2354:15,K2349:0,KT5852:0,"ZrSiO4 RM311":0,"Peptapon 44":.3,Water:72},"891-16":{Z34083:100,"Al2O3 CL370":5,K2354:0,K2349:15,KT5852:0,"ZrSiO4 RM311":0,"Peptapon 44":.3,Water:72},"891-21":{Z34083:100,"Al2O3 CL370":5,K2354:0,K2349:0,KT5852:8,"ZrSiO4 RM311":2,"Peptapon 44":.3,Water:70}},initialTiles},
+      {id:"891-22-37-42",title:"Nieuwe driehoek · 891-22 / 891-37 / 891-42",storageKey:STORAGE_KEY+"_891-22-37-42",baseNames:["891-22","891-37","891-42"],baseColors:["#6d756d","#858b82","#a0a397"],bases:{"891-22":{Z34083:100,"Al2O3 CL370":5,K2601:10,K2349:0,KT3828:0,"Peptapon 44":.3,Water:72},"891-37":{Z34083:100,"Al2O3 CL370":5,K2601:0,K2349:15,KT3828:0,"Peptapon 44":.3,Water:72},"891-42":{Z34083:100,"Al2O3 CL370":5,K2601:0,K2349:0,KT3828:2,"Peptapon 44":.3,Water:70}},initialTiles:secondInitialTiles}
+    ];
+    function normalizeTiles(savedTiles,defaults){
+      const restored=Array.isArray(savedTiles)?savedTiles:structuredClone(defaults);
+      restored.forEach(tile=>{
+        if(tile.d65===undefined) tile.d65={L:"",a:"",b:""};
+        if(tile.d50===undefined) tile.d50={L:"",a:"",b:""};
+        if(tile.L!==undefined){tile.d65={L:tile.L,a:tile.aLab,b:tile.bLab};delete tile.L;delete tile.aLab;delete tile.bLab}
+      });
+      return restored;
+    }
+    let activeTriangle=triangleSets[0];
+    let tiles;
+    try{tiles=normalizeTiles(JSON.parse(localStorage.getItem(activeTriangle.storageKey)),activeTriangle.initialTiles)}
+    catch(_){tiles=structuredClone(activeTriangle.initialTiles)}
+    let bases=activeTriangle.bases,ingredients=Array.from(new Set(Object.values(bases).reduce((all,recipe)=>all.concat(Object.keys(recipe)),[])));
+    function setActiveTriangle(id){
+      activeTriangle=triangleSets.find(set=>set.id===id)||triangleSets[0];
+      try{tiles=normalizeTiles(JSON.parse(localStorage.getItem(activeTriangle.storageKey)),activeTriangle.initialTiles)}
+      catch(_){tiles=structuredClone(activeTriangle.initialTiles)}
+      bases=activeTriangle.bases;
+      ingredients=Array.from(new Set(Object.values(bases).reduce((all,recipe)=>all.concat(Object.keys(recipe)),[])));
+      selectedId=1;editing=false;
+      document.getElementById("editBtn").textContent="Bewerken";
+      document.getElementById("triangleSelect").value=activeTriangle.id;
+      initializeBlendSelectors();
+      document.getElementById("matchResult").innerHTML="";
+      render();
+      calculateBlend();
+    }
+    let selectedId=1,editing=false,batch=100,labelMode="mix",labMode="d65";
+    function textColor(hex){const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);return(r*.299+g*.587+b*.114)>155?"#172019":"#fff"}
+    function save(){try{localStorage.setItem(activeTriangle.storageKey,JSON.stringify(tiles))}catch(_){document.getElementById("backupStatus").textContent="Lokaal opslaan mislukt (browseropslag vol of geblokkeerd). Maak een back-up."}}
+    function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+    function hasMeasurement(tile){return Boolean(tile.ncs)||(tile.deltaE!==undefined&&tile.deltaE!=="")||["d65","d50"].some(mode=>tile[mode]&&tile[mode].L!==""&&tile[mode].L!==undefined)}
+    function mergeTiles(own,other){
+      return own.map(tile=>{
+        const o=other.find(t=>t.id===tile.id);if(!o)return tile;
+        const r=structuredClone(tile);
+        if(!r.ncs&&o.ncs)r.ncs=o.ncs;
+        if((r.deltaE===undefined||r.deltaE==="")&&o.deltaE!==undefined&&o.deltaE!=="")r.deltaE=o.deltaE;
+        ["d65","d50"].forEach(mode=>{if(!completeLab(r[mode])&&completeLab(o[mode]))r[mode]=structuredClone(o[mode])});
+        return r;
+      });
+    }
+    function selectTile(id){
+      if(editing){const cur=selectedTile();readMeasurementInputs(cur);save();afterLocalChange(cur.id)}
+      selectedId=id;editing=false;document.getElementById("editBtn").textContent="Bewerken";render();
+    }
+    function selectedTile(){return tiles.find(t=>t.id===selectedId)||tiles[0]}
+    function completeLab(lab){return Boolean(lab&&[lab.L,lab.a,lab.b].every(value=>value!==""&&value!==undefined&&Number.isFinite(Number(value))))}
+    function tileDisplayColor(tile){
+      if(completeLab(tile[labMode]))return labToSrgb({L:Number(tile[labMode].L),a:Number(tile[labMode].a),b:Number(tile[labMode].b)},labMode);
+      const alternateMode=labMode==="d65"?"d50":"d65";
+      if(completeLab(tile[alternateMode]))return labToSrgb({L:Number(tile[alternateMode].L),a:Number(tile[alternateMode].a),b:Number(tile[alternateMode].b)},alternateMode);
+      return tile.color||"#d9dbd5";
+    }
+    function renderTriangle(){
+      const triangle=document.getElementById("triangle");triangle.innerHTML="";
+      for(let row=1;row<=6;row++){const rowDiv=document.createElement("div");rowDiv.className="triangle-row";
+        tiles.filter(t=>t.row===row).forEach(tile=>{
+          const color=tileDisplayColor(tile);
+          const el=document.createElement("div");el.className="tile"+(tile.id===selectedId?" selected":"");el.style.background=color;el.style.color=textColor(color);el.title=`Plaatje #${tile.id}: ${tile.a}/${tile.b}/${tile.c}`;
+          el.setAttribute("role","button");el.tabIndex=0;el.setAttribute("aria-label",`Plaatje ${tile.id}, ${tile.a}/${tile.b}/${tile.c}`);el.setAttribute("aria-pressed",String(tile.id===selectedId));
+          el.onclick=()=>selectTile(tile.id);
+          el.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectTile(tile.id)}};
+          if(hasMeasurement(tile)){const dot=document.createElement("i");dot.className="scan";el.appendChild(dot)}
+          const content=document.createElement("div");content.className="mix";content.innerHTML=labelMode==="ncs"&&tile.ncs?esc(tile.ncs.replace("S ","")): `<span>#${tile.id}</span><br>${tile.a}/${tile.b}/${tile.c}`;el.appendChild(content);rowDiv.appendChild(el)
+        });triangle.appendChild(rowDiv)}
+    }
+    function deStatus(value){const v=Number(value);if(!value||Number.isNaN(v))return"";if(v<1)return`<span class="status good">Exacte match</span>`;if(v<=2)return`<span class="status good">Zeer goede match</span>`;if(v<=3)return`<span class="status warn">Goede match</span>`;return`<span class="status bad">Duidelijk verschil</span>`}
+    function renderMeasurement(tile){
+      const view=document.getElementById("measurementView");
+      const lab=tile[labMode]||{L:"",a:"",b:""};
+      const labLabel=labMode==="d65"?"CIELab d/8 · D65 / 10°":"CIELab 45/0 · D50 / 2°";
+      const modes=`<div class="lab-modes"><button class="lab-mode ${labMode==="d65"?"active":""}" id="d65Mode">D65 / 10°</button><button class="lab-mode ${labMode==="d50"?"active":""}" id="d50Mode">D50 / 2°</button></div>`;
+      if(!editing){
+        if(!tile.ncs&&!tile.deltaE&&!completeLab(lab)){view.innerHTML=modes+`<div class="empty">Nog geen Colourpin SE-scan ingevoerd.<br>Klik op <strong>Bewerken</strong> om metingen toe te voegen.</div>`;bindLabModes();return}
+        view.innerHTML=modes+`<div class="field-grid"><div><label>Dichtstbijzijnde NCS</label><strong>${esc(tile.ncs)||"—"}</strong></div><div><label>Delta E00</label><strong>${tile.deltaE??"—"}</strong> ${deStatus(tile.deltaE)}</div></div><div class="lab-row"><div class="lab-card"><span>L* Lichtheid</span><strong>${lab.L===""?"—":lab.L}</strong></div><div class="lab-card"><span>a* Rood/Groen</span><strong>${lab.a===""?"—":lab.a}</strong></div><div class="lab-card"><span>b* Geel/Blauw</span><strong>${lab.b===""?"—":lab.b}</strong></div></div><label style="margin-top:8px">${labLabel}</label>`;
+        bindLabModes();return
+      }
+      view.innerHTML=modes+`<div class="field-grid"><div><label for="ncsInput">NCS-code</label><input id="ncsInput" value="${esc(tile.ncs)}" placeholder="S 6030-R"></div><div><label for="deltaInput">ΔE00</label><input id="deltaInput" type="number" step=".01" value="${tile.deltaE??""}" placeholder="2.42"></div></div><div class="lab-row"><div><label for="lInput">L*</label><input id="lInput" type="number" step=".1" value="${lab.L??""}"></div><div><label for="aLabInput">a*</label><input id="aLabInput" type="number" step=".1" value="${lab.a??""}"></div><div><label for="bLabInput">b*</label><input id="bLabInput" type="number" step=".1" value="${lab.b??""}"></div></div><label style="margin-top:8px">${labLabel}</label>`;
+      bindLabModes();
+    }
+    function readMeasurementInputs(tile){
+      tile.ncs=document.getElementById("ncsInput").value.trim();
+      tile.deltaE=document.getElementById("deltaInput").value===""?undefined:Number(document.getElementById("deltaInput").value);
+      tile[labMode]={L:document.getElementById("lInput").value===""?"":Number(document.getElementById("lInput").value),a:document.getElementById("aLabInput").value===""?"":Number(document.getElementById("aLabInput").value),b:document.getElementById("bLabInput").value===""?"":Number(document.getElementById("bLabInput").value)};
+    }
+    function bindLabModes(){
+      const d65=document.getElementById("d65Mode"),d50=document.getElementById("d50Mode");
+      const changeMode=mode=>{
+        if(editing)readMeasurementInputs(selectedTile());
+        labMode=mode;render();
+      };
+      if(d65)d65.onclick=()=>changeMode("d65");
+      if(d50)d50.onclick=()=>changeMode("d50");
+    }
+    function renderRecipe(tile){
+      const scale=batch/100;let html=`<thead><tr><th>Grondstof</th><th>Delen</th><th>${batch} g batch</th></tr></thead><tbody>`;
+      ingredients.forEach(name=>{const parts=tile.a/100*(bases[activeTriangle.baseNames[0]][name]||0)+tile.b/100*(bases[activeTriangle.baseNames[1]][name]||0)+tile.c/100*(bases[activeTriangle.baseNames[2]][name]||0);const amount=+(parts*scale).toFixed(2);html+=`<tr><td>${name}</td><td>${parts.toFixed(2)}</td><td>${amount}</td></tr>`});html+="</tbody>";document.getElementById("recipeTable").innerHTML=html
+    }
+    function renderDetails(){const tile=selectedTile();document.getElementById("selectedTitle").textContent=`Plaatje #${tile.id}`;const values=[tile.a,tile.b,tile.c];document.getElementById("ratioCards").innerHTML=activeTriangle.baseNames.map((name,index)=>`<div class="ratio-card"><strong style="color:${activeTriangle.baseColors[index]}">${values[index]}%</strong><span>${name} · ${String.fromCharCode(65+index)}</span></div>`).join("");document.getElementById("ratioBar").innerHTML=values.map((value,index)=>`<i style="width:${value}%;background:${activeTriangle.baseColors[index]}"></i>`).join("");renderMeasurement(tile);renderUpdatedInfo(tile);renderRecipe(tile)}
+    let targetLabMode="d65";
+    function findLabMatches(){
+      const inputs=["targetL","targetA","targetB"].map(id=>document.getElementById(id).value);
+      const result=document.getElementById("matchResult");
+      if(inputs.some(value=>value.trim()==="")||inputs.some(value=>!Number.isFinite(Number(value)))){
+        result.innerHTML=`<div class="empty">Vul alle drie de LAB-waarden van de doelkleur in.</div>`;
+        return;
+      }
+      const target=inputs.map(Number);
+      const matches=tiles.map(tile=>{
+        const lab=tile[targetLabMode];
+        if(!lab||[lab.L,lab.a,lab.b].some(value=>value===""||value===undefined||!Number.isFinite(Number(value))))return null;
+        const distance=Math.sqrt((Number(lab.L)-target[0])**2+(Number(lab.a)-target[1])**2+(Number(lab.b)-target[2])**2);
+        return {tile,distance};
+      }).filter(Boolean).sort((left,right)=>left.distance-right.distance).slice(0,3);
+      if(!matches.length){
+        result.innerHTML=`<div class="empty">Er is geen complete LAB-meting opgeslagen in ${targetLabMode==="d65"?"D65 / 10°":"D50 / 2°"}.</div>`;
+        return;
+      }
+      result.innerHTML=matches.map(({tile,distance})=>`<button class="match-item" type="button" data-match-id="${tile.id}"><span><strong>Plaatje #${tile.id}${tile.ncs?" · "+esc(tile.ncs):""}</strong><span>${tile.a}% A · ${tile.b}% B · ${tile.c}% C</span></span><span class="match-distance">ΔE*ab ${distance.toFixed(2)}</span></button>`).join("");
+      result.querySelectorAll("[data-match-id]").forEach(button=>button.onclick=()=>{
+        selectTile(Number(button.dataset.matchId));
+      });
+    }
+    function initializeBlendSelectors(){
+      const options=tiles.map(tile=>`<option value="${tile.id}">Plaatje #${tile.id} · ${tile.a}/${tile.b}/${tile.c}</option>`).join("");
+      document.getElementById("blendBase").innerHTML=options;
+      document.getElementById("blendAdded").innerHTML=options;
+      document.getElementById("blendBase").value="14";
+      document.getElementById("blendAdded").value="21";
+    }
+    function labToSrgb(lab,mode){
+      const fy=(lab.L+16)/116;
+      const inverse=t=>{const cube=t*t*t;return cube>216/24389?cube:(116*t-16)/(24389/27)};
+      const white=mode==="d50"?[.96422,1,.82521]:[.95047,1,1.08883];
+      let x=inverse(fy+lab.a/500)*white[0],y=inverse(fy),z=inverse(fy-lab.b/200)*white[2];
+      if(mode==="d50"){
+        const adaptedX=.9555766*x-.0230393*y+.0631636*z;
+        const adaptedY=-.0282895*x+1.0099416*y+.0210077*z;
+        const adaptedZ=.0122982*x-.0204830*y+1.3299098*z;
+        x=adaptedX;y=adaptedY;z=adaptedZ;
+      }
+      const linear=[3.2406*x-1.5372*y-.4986*z,-.9689*x+1.8758*y+.0415*z,.0557*x-.204*y+1.057*z];
+      const rgb=linear.map(value=>{
+        const clamped=Math.max(0,Math.min(1,value));
+        return Math.round(255*(clamped<=.0031308?12.92*clamped:1.055*Math.pow(clamped,1/2.4)-.055));
+      });
+      return "#"+rgb.map(value=>value.toString(16).padStart(2,"0")).join("");
+    }
+    function mixScreenColors(first,second,secondFraction){
+      const parse=color=>/^#[0-9a-f]{6}$/i.test(color||"")?[1,3,5].map(index=>parseInt(color.slice(index,index+2),16)):[128,128,128];
+      const firstRgb=parse(first),secondRgb=parse(second);
+      return "#"+firstRgb.map((value,index)=>Math.round(value*(1-secondFraction)+secondRgb[index]*secondFraction).toString(16).padStart(2,"0")).join("");
+    }
+    function calculateBlend(){
+      const baseTile=tiles.find(tile=>tile.id===Number(document.getElementById("blendBase").value));
+      const addedTile=tiles.find(tile=>tile.id===Number(document.getElementById("blendAdded").value));
+      const percentInput=document.getElementById("blendPercent").value;
+      const result=document.getElementById("blendResult");
+      const addedFraction=Number(percentInput)/100;
+      if(!baseTile||!addedTile||percentInput.trim()===""||!Number.isFinite(addedFraction)||addedFraction<0||addedFraction>1){
+        result.innerHTML=`<div class="empty">Kies twee plaatjes en een percentage tussen 0 en 100.</div>`;
+        return;
+      }
+      const baseFraction=1-addedFraction;
+      const blend={
+        a:baseTile.a*baseFraction+addedTile.a*addedFraction,
+        b:baseTile.b*baseFraction+addedTile.b*addedFraction,
+        c:baseTile.c*baseFraction+addedTile.c*addedFraction
+      };
+      const mode=document.getElementById("blendLabMode").value;
+      const baseLab=baseTile[mode],addedLab=addedTile[mode];
+      const labComplete=baseLab&&addedLab&&[baseLab.L,baseLab.a,baseLab.b,addedLab.L,addedLab.a,addedLab.b]
+        .every(value=>value!==""&&value!==undefined&&Number.isFinite(Number(value)));
+      const batchInput=document.getElementById("batchInput").value;
+      const batchSize=Math.max(1,Number(batchInput)||100);
+      const previewColor=labComplete?labToSrgb({
+        L:Number(baseLab.L)*baseFraction+Number(addedLab.L)*addedFraction,
+        a:Number(baseLab.a)*baseFraction+Number(addedLab.a)*addedFraction,
+        b:Number(baseLab.b)*baseFraction+Number(addedLab.b)*addedFraction
+      },mode):mixScreenColors(tileDisplayColor(baseTile),tileDisplayColor(addedTile),addedFraction);
+      const colorMeta=labComplete
+        ?`Geschatte kleur op basis van de LAB-metingen (${mode==="d65"?"D65 / 10°":"D50 / 2°"}). Mengsel: ${(100-addedFraction*100).toFixed(1)}% plaatje #${baseTile.id} + ${(addedFraction*100).toFixed(1)}% plaatje #${addedTile.id}.`
+        :activeTriangle.id==="891-22-37-42"
+          ?`Alleen een schermindicatie; plaatjes zonder LAB-meting blijven grijze placeholders. Voeg metingen in dezelfde modus toe voor een LAB-schatting. Mengsel: ${(100-addedFraction*100).toFixed(1)}% plaatje #${baseTile.id} + ${(addedFraction*100).toFixed(1)}% plaatje #${addedTile.id}.`
+          :`Alleen een visuele indicatie op basis van de bestaande schermkleuren van plaatje #${baseTile.id} en #${addedTile.id}. Vul voor een LAB-schatting de metingen van beide plaatjes in. Mengsel: ${(100-addedFraction*100).toFixed(1)}% + ${(addedFraction*100).toFixed(1)}%.`;
+      let ncsAvailable=false;
+      let html=`<div class="blend-summary"><strong>Mengverhouding:</strong> ${blend.a.toFixed(1)}% A · ${blend.b.toFixed(1)}% B · ${blend.c.toFixed(1)}% C`;
+      if(labComplete){
+        const lab={
+          L:Number(baseLab.L)*baseFraction+Number(addedLab.L)*addedFraction,
+          a:Number(baseLab.a)*baseFraction+Number(addedLab.a)*addedFraction,
+          b:Number(baseLab.b)*baseFraction+Number(addedLab.b)*addedFraction
+        };
+        html+=`<br><strong>LAB geschat (${mode==="d65"?"D65 / 10°":"D50 / 2°"}):</strong> L* ${lab.L.toFixed(1)} · a* ${lab.a.toFixed(1)} · b* ${lab.b.toFixed(1)}`;
+        html+=`<div class="color-preview"><span class="color-chip" style="background:${previewColor}"></span><span>LAB-schermvoorbeeld <button class="btn" type="button" id="showBlendColor">Bekijk kleur</button></span></div>`;
+        const closestNcs=tiles.map(tile=>{
+          const sample=tile[mode];
+          if(!tile.ncs||!sample||[sample.L,sample.a,sample.b].some(value=>value===""||value===undefined||!Number.isFinite(Number(value))))return null;
+          const distance=Math.sqrt((Number(sample.L)-lab.L)**2+(Number(sample.a)-lab.a)**2+(Number(sample.b)-lab.b)**2);
+          return {tile,distance};
+        }).filter(Boolean).sort((left,right)=>left.distance-right.distance)[0];
+        ncsAvailable=Boolean(closestNcs);
+        html+=closestNcs
+          ?`<br><strong>Dichtstbijzijnde gemeten NCS:</strong> ${esc(closestNcs.tile.ncs)} (plaatje #${closestNcs.tile.id}, ΔE*ab ${closestNcs.distance.toFixed(2)})`
+          :`<br><strong>NCS:</strong> Geen gemeten NCS-code met complete LAB-data in deze modus.`;
+      }else{
+        html+=`<div class="color-preview"><span class="color-chip" style="background:${previewColor}"></span><span>Visuele indicatie <button class="btn" type="button" id="showBlendColor">Bekijk kleur</button></span></div>`;
+        html+=`<br><strong>LAB:</strong> Voor een schatting moeten beide plaatjes complete metingen in deze modus hebben.`;
+      }
+      html+=`<br><span style="color:var(--muted)">Receptmix: ${(100-addedFraction*100).toFixed(1)}% plaatje #${baseTile.id} + ${(addedFraction*100).toFixed(1)}% plaatje #${addedTile.id}.${ncsAvailable?" De getoonde NCS-code is de dichtstbijzijnde gemeten referentie, geen exacte voorspelling.":""}</span></div>`;
+      html+=`<table class="recipe"><thead><tr><th>Grondstof</th><th>${batchSize} g</th></tr></thead><tbody>`;
+      ingredients.forEach(name=>{
+        const amount=(blend.a/100*(bases[activeTriangle.baseNames[0]][name]||0)+blend.b/100*(bases[activeTriangle.baseNames[1]][name]||0)+blend.c/100*(bases[activeTriangle.baseNames[2]][name]||0))*batchSize/100;
+        html+=`<tr><td>${name}</td><td>${amount.toFixed(2)}</td></tr>`;
+      });
+      html+="</tbody></table>";
+      result.innerHTML=html;
+      document.getElementById("blendColorSwatch").style.backgroundColor=previewColor;
+      document.getElementById("blendColorMeta").textContent=colorMeta;
+      document.getElementById("showBlendColor").onclick=()=>document.getElementById("blendColorDialog").showModal();
+    }
+    function initializeTriangleSelector(){
+      document.getElementById("triangleSelect").innerHTML=triangleSets.map(set=>`<option value="${set.id}">${set.title.replace("Vuurkleuren · ","")}</option>`).join("");
+      document.getElementById("triangleSelect").value=activeTriangle.id;
+    }
+    function render(){
+      document.getElementById("triangleTitle").textContent=activeTriangle.title;
+      ["poleA","poleB","poleC"].forEach((id,index)=>{document.getElementById(id).textContent=`${activeTriangle.baseNames[index]} · ${String.fromCharCode(65+index)}`});
+      document.getElementById("triangleLegend").innerHTML=activeTriangle.baseNames.map((name,index)=>`<span><i class="swatch" style="background:${activeTriangle.baseColors[index]}"></i>${name}</span>`).join("");
+      document.getElementById("triangleHint").textContent="Plaatjes met LAB-metingen krijgen een bijpassende schermkleur. Kleurweergave is een benadering en hangt af van je scherm.";
+      renderTriangle();renderDetails()
+    }
+    document.getElementById("editBtn").onclick=()=>{
+      if(editing){
+        const tile=selectedTile();
+        readMeasurementInputs(tile);
+        save();
+        afterLocalChange(tile.id);
+      }
+      editing=!editing;
+      document.getElementById("editBtn").textContent=editing?"Opslaan":"Bewerken";
+      render();calculateBlend();
+    };
+    document.getElementById("batchInput").oninput=e=>{batch=Math.max(1,Number(e.target.value)||1);renderDetails()};
+    ["blendBase","blendAdded","blendPercent","blendLabMode"].forEach(id=>{
+      document.getElementById(id).addEventListener(id==="blendPercent"?"input":"change",calculateBlend);
+    });
+    document.getElementById("batchInput").addEventListener("input",calculateBlend);
+    document.getElementById("triangleSelect").addEventListener("change",event=>{
+      if(editing&&!confirm("Niet-opgeslagen meetgegevens annuleren?")){event.target.value=activeTriangle.id;return}
+      setActiveTriangle(event.target.value);
+    });
+    document.getElementById("closeBlendColor").onclick=()=>document.getElementById("blendColorDialog").close();
+    document.getElementById("targetD65").onclick=()=>{targetLabMode="d65";document.getElementById("targetD65").classList.add("active");document.getElementById("targetD50").classList.remove("active");document.getElementById("matchResult").innerHTML="";};
+    document.getElementById("targetD50").onclick=()=>{targetLabMode="d50";document.getElementById("targetD50").classList.add("active");document.getElementById("targetD65").classList.remove("active");document.getElementById("matchResult").innerHTML="";};
+    document.getElementById("findMatchBtn").onclick=findLabMatches;
+    document.getElementById("mixBtn").onclick=()=>{labelMode="mix";document.getElementById("mixBtn").classList.add("active");document.getElementById("ncsBtn").classList.remove("active");renderTriangle()};
+    document.getElementById("ncsBtn").onclick=()=>{labelMode="ncs";document.getElementById("ncsBtn").classList.add("active");document.getElementById("mixBtn").classList.remove("active");renderTriangle()};
+    function triangleTilesForSharedFile(set){
+      if(set.id===activeTriangle.id)return structuredClone(tiles);
+      const saved=localStorage.getItem(set.storageKey);
+      return saved===null?structuredClone(set.initialTiles):normalizeTiles(JSON.parse(saved),set.initialTiles);
+    }
+    function sharedFileData(){
+      return {version:3,savedAt:new Date().toISOString(),triangles:triangleSets.map(set=>({triangleId:set.id,tiles:triangleTilesForSharedFile(set)}))};
+    }
+    function validateSharedTiles(savedTiles,set){
+      if(!Array.isArray(savedTiles)||savedTiles.length!==21)throw new Error(`De driehoek ${set.title} moet 21 plaatjes bevatten.`);
+      const ids=new Set();
+      savedTiles.forEach(tile=>{
+        if(!tile||!Number.isInteger(tile.id)||tile.id<1||tile.id>21||ids.has(tile.id)||!Number.isFinite(Number(tile.a))||!Number.isFinite(Number(tile.b))||!Number.isFinite(Number(tile.c))||!tile.d65||!tile.d50)throw new Error(`De gedeelde gegevens voor ${set.title} zijn ongeldig.`);
+        ids.add(tile.id);
+      });
+      if(ids.size!==21)throw new Error(`De driehoek ${set.title} moet elk plaatje precies eenmaal bevatten.`);
+      return normalizeTiles(structuredClone(savedTiles),set.initialTiles);
+    }
+    function importSharedFileData(data,replace=false){
+      if(!data||data.version!==3||!Array.isArray(data.triangles)||data.triangles.length!==triangleSets.length)throw new Error("Dit is geen geldig gedeeld meetbestand.");
+      const imported=new Map();
+      data.triangles.forEach(entry=>{
+        const set=triangleSets.find(candidate=>candidate.id===entry.triangleId);
+        if(!set||imported.has(entry.triangleId))throw new Error("Het gedeelde bestand bevat een onbekende of dubbele driehoek.");
+        imported.set(entry.triangleId,validateSharedTiles(entry.tiles,set));
+      });
+      triangleSets.forEach(set=>{
+        const restored=imported.get(set.id);
+        if(!restored)throw new Error(`De driehoek ${set.title} ontbreekt in het gedeelde bestand.`);
+      });
+      const finalTiles=new Map();
+      triangleSets.forEach(set=>{
+        const incoming=imported.get(set.id);
+        const result=replace?incoming:mergeTiles(triangleTilesForSharedFile(set),incoming);
+        finalTiles.set(set.id,result);
+        try{localStorage.setItem(set.storageKey,JSON.stringify(result))}catch(_){}
+      });
+      tiles=normalizeTiles(structuredClone(finalTiles.get(activeTriangle.id)),activeTriangle.initialTiles);
+      selectedId=1;editing=false;
+      document.getElementById("editBtn").textContent="Bewerken";
+      render();calculateBlend();
+      document.getElementById("backupStatus").textContent=replace?"Back-up hersteld":"Gedeelde metingen samengevoegd (eigen metingen behouden)";pushAllChanged(replace);
+    }
+    document.getElementById("saveSharedBtn").onclick=async()=>{
+      const status=document.getElementById("backupStatus");
+      try{
+        if(!window.showSaveFilePicker)throw new Error("Direct opslaan wordt niet ondersteund door deze browser. Gebruik Edge of Chrome.");
+        if(editing){readMeasurementInputs(selectedTile());save();editing=false;document.getElementById("editBtn").textContent="Bewerken";render()}
+        const handle=await window.showSaveFilePicker({suggestedName:"glazuurmetingen-gedeeld.json",types:[{description:"Gedeeld meetbestand (JSON)",accept:{"application/json":[".json"]}}]});
+        const data=sharedFileData();
+        try{
+          const existing=JSON.parse(await (await handle.getFile()).text());
+          if(existing&&existing.version===3&&Array.isArray(existing.triangles)){
+            data.triangles.forEach(entry=>{
+              const old=existing.triangles.find(x=>x.triangleId===entry.triangleId);
+              const set=triangleSets.find(x=>x.id===entry.triangleId);
+              if(old){try{entry.tiles=mergeTiles(entry.tiles,validateSharedTiles(old.tiles,set))}catch(_){}}
+            });
+          }
+        }catch(_){}
+        const writable=await handle.createWritable();
+        await writable.write(JSON.stringify(data,null,2));
+        await writable.close();
+        status.textContent="Gedeeld bestand opgeslagen (metingen van collega's in het bestand zijn behouden).";
+      }catch(error){
+        if(error.name==="AbortError")return;
+        status.textContent=`Opslaan mislukt: ${error.message}`;
+      }
+    };
+    document.getElementById("loadSharedBtn").onclick=async()=>{
+      const status=document.getElementById("backupStatus");
+      try{
+        if(!window.showOpenFilePicker)throw new Error("Direct laden wordt niet ondersteund door deze browser. Gebruik Edge of Chrome.");
+        if(!confirm("Gedeelde metingen laden: lege plaatjes worden aangevuld, jouw eigen metingen blijven behouden. Doorgaan?"))return;
+        const [handle]=await window.showOpenFilePicker({multiple:false,types:[{description:"Gedeeld meetbestand (JSON)",accept:{"application/json":[".json"]}}]});
+        const file=await handle.getFile();
+        importSharedFileData(JSON.parse(await file.text()));
+      }catch(error){
+        if(error.name==="AbortError")return;
+        status.textContent=`Laden mislukt: ${error.message}`;
+      }
+    };
+    document.getElementById("backupBtn").onclick=()=>{
+      const backup={version:2,triangleId:activeTriangle.id,savedAt:new Date().toISOString(),tiles};
+      const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json;charset=utf-8"});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");
+      link.href=url;link.download=`glazuurmetingen-${activeTriangle.id}-backup.json`;link.click();
+      URL.revokeObjectURL(url);
+      document.getElementById("backupStatus").textContent="Back-up JSON gedownload";
+    };
+    document.getElementById("restoreBtn").onclick=()=>document.getElementById("backupFile").click();
+    document.getElementById("backupFile").onchange=event=>{
+      const file=event.target.files&&event.target.files[0];
+      if(!file)return;
+      const reader=new FileReader();
+      reader.onload=()=>{
+        try{
+          const backup=JSON.parse(reader.result);
+          if(backup&&backup.version===3){if(!confirm("Back-up importeren vervangt je huidige metingen. Doorgaan?"))return;importSharedFileData(backup,true);return}
+          const restored=backup&&(backup.version===1||backup.version===2)&&backup.tiles;
+          if(backup&&backup.version===1&&activeTriangle.id!=="original")throw new Error("Deze oude back-up hoort bij de oorspronkelijke driehoek. Kies die driehoek om te importeren.");
+          if(backup&&backup.version===2&&backup.triangleId!==activeTriangle.id)throw new Error("Deze back-up hoort bij een andere driehoek. Kies de bijbehorende driehoek om te importeren.");
+          if(!Array.isArray(restored)||restored.length!==21)throw new Error("Het bestand moet alle 21 plaatjes bevatten.");
+          const ids=new Set();
+          restored.forEach(tile=>{
+            if(!Number.isInteger(tile.id)||tile.id<1||tile.id>21||ids.has(tile.id)||!Number.isFinite(Number(tile.a))||!Number.isFinite(Number(tile.b))||!Number.isFinite(Number(tile.c))||!tile.d65||!tile.d50)throw new Error("De back-up bevat niet de verwachte gegevens.");
+            ids.add(tile.id);
+          });
+          if(ids.size!==21)throw new Error("De back-up moet elk plaatje precies eenmaal bevatten.");
+          tiles=normalizeTiles(restored,activeTriangle.initialTiles);
+          save();pushAllChanged(true);
+          selectedId=1;editing=false;
+          document.getElementById("editBtn").textContent="Bewerken";
+          document.getElementById("backupStatus").textContent="Back-up hersteld";
+          render();
+        }catch(error){
+          document.getElementById("backupStatus").textContent=`Importeren mislukt: ${error.message}`;
+        }finally{
+          event.target.value="";
+        }
+      };
+      reader.onerror=()=>{document.getElementById("backupStatus").textContent="Dit JSON-bestand kan niet gelezen worden.";event.target.value=""};
+      reader.readAsText(file);
+    };
+    document.getElementById("resetBtn").onclick=()=>{if(!confirm(`Metingen van ${activeTriangle.title} verwijderen en standaardwaarden herstellen? Dit wist ze ook in de gedeelde cloud, dus ook bij je collega.`))return;localStorage.removeItem(activeTriangle.storageKey);tiles=structuredClone(activeTriangle.initialTiles);deleteAllRemote(activeTriangle.id);selectedId=1;editing=false;document.getElementById("editBtn").textContent="Bewerken";render();calculateBlend()};
+    document.getElementById("exportBtn").onclick=()=>{const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;const rows=["Driehoek;Plaatje;A;B;C;NCS;DeltaE;D65_L;D65_a;D65_b;D50_L;D50_a;D50_b"];tiles.forEach(t=>rows.push([q(activeTriangle.title),t.id,t.a,t.b,t.c,q(t.ncs),t.deltaE??"",t.d65?.L??"",t.d65?.a??"",t.d65?.b??"",t.d50?.L??"",t.d50?.a??"",t.d50?.b??""].join(";")));const blob=new Blob(["\ufeff"+rows.join("\n")],{type:"text/csv;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`glazuurmetingen-${activeTriangle.id}.csv`;a.click();URL.revokeObjectURL(url)};
+
+    // ===================== CLOUD (Supabase) =====================
+    const cloud={client:null,user:null,channel:null,meta:{},synced:{},needsReload:false,loadedOnce:false};
+    const DIRTY_KEY="glazuur_dirty_v1";
+    const keyOf=(tid,id)=>tid+"|"+id;
+    const splitKey=k=>{const i=k.lastIndexOf("|");return [k.slice(0,i),Number(k.slice(i+1))]};
+    const emptyLab=()=>({L:"",a:"",b:""});
+    function tileData(t){return{ncs:t.ncs||"",deltaE:(t.deltaE===undefined||t.deltaE==="")?null:t.deltaE,d65:t.d65||emptyLab(),d50:t.d50||emptyLab()}}
+    function applyData(t,d){t.ncs=d.ncs||"";t.deltaE=(d.deltaE===null||d.deltaE===undefined)?undefined:d.deltaE;t.d65=d.d65||emptyLab();t.d50=d.d50||emptyLab()}
+    function resetMeasurement(t){t.ncs="";t.deltaE=undefined;t.d65=emptyLab();t.d50=emptyLab()}
+    function getDirty(){try{return JSON.parse(localStorage.getItem(DIRTY_KEY))||[]}catch(_){return[]}}
+    function setDirty(list){try{localStorage.setItem(DIRTY_KEY,JSON.stringify(list))}catch(_){}}
+    function markDirty(k){const l=getDirty();if(!l.includes(k)){l.push(k);setDirty(l)}}
+    function clearDirty(k){setDirty(getDirty().filter(x=>x!==k))}
+    function ready(){return Boolean(cloud.client&&cloud.user&&navigator.onLine)}
+    function note(text){const el=document.getElementById("backupStatus");if(el)el.textContent=text}
+    function fmtDate(v){try{return new Date(v).toLocaleString("nl-NL",{dateStyle:"short",timeStyle:"short"})}catch(_){return v||""}}
+    function setStatus(state,detail){
+      const labels={saved:"Opgeslagen",syncing:"Synchroniseren…",offline:"Offline",error:"Fout bij opslaan",signedout:"Niet ingelogd"};
+      const el=document.getElementById("syncStatus");el.className="sync "+state;el.innerHTML=`<i></i>${labels[state]}`;el.title=detail||"";
+      if(detail&&(state==="error"||state==="offline"||state==="signedout"))note(detail);
+    }
+    function mutateTile(tid,id,fn){
+      const set=triangleSets.find(x=>x.id===tid);if(!set)return;
+      if(set.id===activeTriangle.id){const t=tiles.find(x=>x.id===id);if(t){fn(t);save()}return}
+      let arr;try{arr=normalizeTiles(JSON.parse(localStorage.getItem(set.storageKey)),set.initialTiles)}catch(_){arr=structuredClone(set.initialTiles)}
+      const t=arr.find(x=>x.id===id);if(t){fn(t);try{localStorage.setItem(set.storageKey,JSON.stringify(arr))}catch(_){}}
+    }
+    function tileCopy(tid,id){
+      const set=triangleSets.find(x=>x.id===tid);if(!set)return null;
+      return triangleTilesForSharedFile(set).find(x=>x.id===id)||null;
+    }
+    function isEditingTile(tid,id){return editing&&tid===activeTriangle.id&&id===selectedId}
+    function refreshUI(){if(editing)renderTriangle();else render();calculateBlend()}
+    function renderUpdatedInfo(tile){
+      const old=document.getElementById("updatedInfo");if(old)old.remove();
+      const m=cloud.meta[keyOf(activeTriangle.id,tile.id)];
+      if(!m||editing)return;
+      document.getElementById("measurementView").insertAdjacentHTML("beforeend",`<p class="match-note" id="updatedInfo" style="margin-top:8px">Bijgewerkt door <strong>${esc(m.updated_by||"onbekend")}</strong> · ${esc(fmtDate(m.updated_at))} · versie ${esc(m.version)}</p>`);
+    }
+    function setMeta(row){const k=keyOf(row.triangle_id,row.tile_id);cloud.meta[k]={version:row.version,updated_by:row.updated_by,updated_at:row.updated_at};cloud.synced[k]=JSON.stringify(row.data)}
+    function applyRow(row){setMeta(row);mutateTile(row.triangle_id,row.tile_id,t=>applyData(t,row.data||{}))}
+
+    async function loadAll(){
+      if(!ready()){setStatus("offline","Geen verbinding met de cloud.");return}
+      setStatus("syncing");
+      const {data,error}=await cloud.client.from("measurements").select("*");
+      if(error){setStatus("error",error.message);return}
+      const seen=new Set();
+      data.forEach(row=>{
+        const k=keyOf(row.triangle_id,row.tile_id);seen.add(k);
+        if(isEditingTile(row.triangle_id,row.tile_id)&&cloud.meta[k]&&cloud.meta[k].version!==row.version){note("Dit plaatje is door een collega gewijzigd. Bij opslaan krijg je een waarschuwing.");return}
+        applyRow(row);
+      });
+      Object.keys(cloud.meta).forEach(k=>{
+        if(seen.has(k))return;
+        const [tid,id]=splitKey(k);
+        if(!isEditingTile(tid,id))mutateTile(tid,id,resetMeasurement);
+        delete cloud.meta[k];delete cloud.synced[k];
+      });
+      refreshUI();
+      await pushDirty();
+      if(!cloud.loadedOnce){
+        cloud.loadedOnce=true;
+        const local=[];
+        triangleSets.forEach(set=>triangleTilesForSharedFile(set).forEach(t=>{if(hasMeasurement(t)&&!seen.has(keyOf(set.id,t.id))&&!cloud.meta[keyOf(set.id,t.id)])local.push([set.id,t.id])}));
+        if(local.length&&confirm(`Er staan ${local.length} metingen alleen op deze computer. Uploaden naar de gedeelde cloud?`)){
+          for(const [tid,id] of local)await pushTile(tid,id);
+        }
+      }
+      setStatus("saved");
+    }
+
+    async function pushDirty(){for(const k of getDirty()){const [tid,id]=splitKey(k);await pushTile(tid,id)}}
+    async function pushAllChanged(force){
+      if(!ready())return;
+      for(const set of triangleSets){
+        for(const t of triangleTilesForSharedFile(set)){
+          const k=keyOf(set.id,t.id),json=JSON.stringify(tileData(t));
+          const changed=cloud.synced[k]!==undefined?json!==cloud.synced[k]:hasMeasurement(t);
+          if(changed)await pushTile(set.id,t.id,{force});
+        }
+      }
+    }
+    function afterLocalChange(id){markDirty(keyOf(activeTriangle.id,id));pushTile(activeTriangle.id,id)}
+
+    async function pushTile(tid,id,opts={}){
+      const k=keyOf(tid,id),tile=tileCopy(tid,id);if(!tile)return false;
+      markDirty(k);
+      if(!cloud.client||!cloud.user){setStatus("signedout","Niet ingelogd: wijziging staat alleen lokaal.");return false}
+      if(!navigator.onLine){setStatus("offline","Offline: wijziging wordt later verstuurd.");return false}
+      const data=tileData(tile);
+      if(JSON.stringify(data)===cloud.synced[k]){clearDirty(k);setStatus("saved");return true}
+      setStatus("syncing");
+      const known=cloud.meta[k];let res;
+      if(known)res=await cloud.client.from("measurements").update({data,version:known.version+1}).eq("triangle_id",tid).eq("tile_id",id).eq("version",known.version).select();
+      else res=await cloud.client.from("measurements").insert({triangle_id:tid,tile_id:id,data,version:1}).select();
+      if(res.error&&res.error.code!=="23505"){setStatus("error",res.error.message);return false}
+      if(res.error||(known&&(!res.data||!res.data.length)))return resolveConflict(tid,id,data,opts);
+      setMeta(res.data[0]);clearDirty(k);setStatus("saved");return true;
+    }
+    async function resolveConflict(tid,id,data,opts){
+      const k=keyOf(tid,id);
+      const {data:r,error}=await cloud.client.from("measurements").select("*").eq("triangle_id",tid).eq("tile_id",id).maybeSingle();
+      if(error){setStatus("error",error.message);return false}
+      if(!r){delete cloud.meta[k];delete cloud.synced[k];return pushTile(tid,id,opts)}
+      let overwrite=Boolean(opts.force);
+      if(!overwrite){
+        overwrite=confirm(`Plaatje #${id} is gewijzigd door ${r.updated_by||"een collega"} op ${fmtDate(r.updated_at)}, nadat jij het laadde.\n\nOK = mijn versie opslaan (overschrijft hun wijziging)\nAnnuleren = hun versie overnemen`);
+      }
+      if(!overwrite){applyRow(r);clearDirty(k);refreshUI();setStatus("saved");note(`Versie van ${r.updated_by||"collega"} overgenomen.`);return false}
+      const res=await cloud.client.from("measurements").update({data,version:r.version+1}).eq("triangle_id",tid).eq("tile_id",id).eq("version",r.version).select();
+      if(res.error||!res.data||!res.data.length){setStatus("error",res.error?res.error.message:"Opnieuw gewijzigd door een collega. Probeer opnieuw op te slaan.");return false}
+      setMeta(res.data[0]);clearDirty(k);setStatus("saved");return true;
+    }
+    async function deleteRemoteTile(tid,id){
+      const k=keyOf(tid,id),known=cloud.meta[k];clearDirty(k);
+      if(!known)return;
+      if(!ready()){setStatus("offline","Offline: wissen is niet naar de cloud gestuurd.");return}
+      setStatus("syncing");
+      let res=await cloud.client.from("measurements").delete().eq("triangle_id",tid).eq("tile_id",id).eq("version",known.version).select();
+      if(res.error){setStatus("error",res.error.message);return}
+      if(!res.data.length){
+        const {data:r}=await cloud.client.from("measurements").select("*").eq("triangle_id",tid).eq("tile_id",id).maybeSingle();
+        if(r){
+          if(!confirm(`Plaatje #${id} is intussen gewijzigd door ${r.updated_by||"een collega"} op ${fmtDate(r.updated_at)}. Toch wissen?`)){applyRow(r);refreshUI();setStatus("saved");return}
+          const del=await cloud.client.from("measurements").delete().eq("triangle_id",tid).eq("tile_id",id);
+          if(del.error){setStatus("error",del.error.message);return}
+        }
+      }
+      delete cloud.meta[k];delete cloud.synced[k];setStatus("saved");
+    }
+    async function deleteAllRemote(tid){
+      if(!ready())return;
+      setStatus("syncing");
+      const {error}=await cloud.client.from("measurements").delete().eq("triangle_id",tid);
+      if(error){setStatus("error",error.message);return}
+      Object.keys(cloud.meta).filter(k=>k.startsWith(tid+"|")).forEach(k=>{delete cloud.meta[k];delete cloud.synced[k];clearDirty(k)});
+      setStatus("saved");
+    }
+
+    function handleChange(payload){
+      const type=payload.eventType;
+      if(type==="DELETE"){
+        const o=payload.old||{};if(!o.triangle_id)return;
+        const k=keyOf(o.triangle_id,o.tile_id);
+        if(!cloud.meta[k]&&!cloud.synced[k])return;
+        delete cloud.meta[k];delete cloud.synced[k];
+        if(!isEditingTile(o.triangle_id,o.tile_id))mutateTile(o.triangle_id,o.tile_id,resetMeasurement);
+        refreshUI();note(`Plaatje #${o.tile_id} is gewist door een collega.`);return;
+      }
+      const row=payload.new;if(!row)return;
+      const k=keyOf(row.triangle_id,row.tile_id);
+      if(cloud.meta[k]&&cloud.meta[k].version===row.version)return;
+      if(isEditingTile(row.triangle_id,row.tile_id)){note(`Plaatje #${row.tile_id} is net gewijzigd door ${row.updated_by||"een collega"}. Bij opslaan krijg je een waarschuwing.`);return}
+      applyRow(row);refreshUI();note(`Plaatje #${row.tile_id} bijgewerkt door ${row.updated_by||"een collega"}.`);
+    }
+    function subscribe(){
+      if(cloud.channel){try{cloud.client.removeChannel(cloud.channel)}catch(_){}}
+      cloud.channel=cloud.client.channel("measurements-live")
+        .on("postgres_changes",{event:"*",schema:"public",table:"measurements"},handleChange)
+        .subscribe(status=>{
+          if(status==="SUBSCRIBED"){if(cloud.needsReload){cloud.needsReload=false;loadAll()}else setStatus("saved")}
+          else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){cloud.needsReload=true;setStatus("offline","Live verbinding verbroken; probeert opnieuw.")}
+        });
+    }
+    async function handleSession(session){
+      const dialog=document.getElementById("loginDialog"),authBtn=document.getElementById("authBtn");
+      if(session&&session.user){
+        const same=cloud.user&&cloud.user.id===session.user.id;
+        cloud.user=session.user;authBtn.textContent=`Uitloggen (${session.user.email})`;
+        if(dialog.open)dialog.close();
+        if(same)return;
+        await loadAll();subscribe();
+      }else{
+        cloud.user=null;authBtn.textContent="Inloggen";
+        if(cloud.channel){try{cloud.client.removeChannel(cloud.channel)}catch(_){}cloud.channel=null}
+        cloud.meta={};cloud.synced={};cloud.loadedOnce=false;
+        setStatus("signedout","Niet ingelogd: je werkt alleen lokaal.");
+        if(!dialog.open)dialog.showModal();
+      }
+    }
+    function initCloud(){
+      const configured=SUPABASE_URL.startsWith("https://")&&!SUPABASE_URL.includes("JOUW-")&&!SUPABASE_ANON_KEY.startsWith("JOUW-");
+      document.getElementById("refreshBtn").onclick=()=>{if(!cloud.user){document.getElementById("loginDialog").showModal();return}loadAll()};
+      document.getElementById("clearBtn").onclick=()=>{
+        const t=selectedTile();
+        if(!confirm(`Meting van plaatje #${t.id} wissen? Dit wist ook bij je collega.`))return;
+        mutateTile(activeTriangle.id,t.id,resetMeasurement);editing=false;document.getElementById("editBtn").textContent="Bewerken";
+        render();calculateBlend();deleteRemoteTile(activeTriangle.id,t.id);
+      };
+      if(!window.supabase||!configured){
+        setStatus("offline",window.supabase?"Cloud is nog niet ingesteld (vul SUPABASE_URL en SUPABASE_ANON_KEY in). Je werkt lokaal.":"Cloudbibliotheek niet geladen (geen internet?). Je werkt lokaal.");
+        document.getElementById("authBtn").disabled=true;return;
+      }
+      cloud.client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+      const msg=document.getElementById("loginMsg");
+      document.getElementById("loginBtn").onclick=async()=>{
+        msg.textContent="Bezig…";
+        const {error}=await cloud.client.auth.signInWithPassword({email:document.getElementById("loginEmail").value.trim(),password:document.getElementById("loginPassword").value});
+        msg.textContent=error?"Inloggen mislukt: "+error.message:"";
+      };
+      document.getElementById("magicBtn").onclick=async()=>{
+        const email=document.getElementById("loginEmail").value.trim();if(!email){msg.textContent="Vul eerst je e-mailadres in.";return}
+        const {error}=await cloud.client.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:location.href.split("#")[0]}});
+        msg.textContent=error?"Versturen mislukt: "+error.message:"Inloglink verstuurd. Open die op deze computer.";
+      };
+      document.getElementById("loginCloseBtn").onclick=()=>document.getElementById("loginDialog").close();
+      document.getElementById("loginPassword").addEventListener("keydown",e=>{if(e.key==="Enter")document.getElementById("loginBtn").click()});
+      document.getElementById("authBtn").onclick=async()=>{
+        if(cloud.user){if(confirm("Uitloggen?"))await cloud.client.auth.signOut()}
+        else document.getElementById("loginDialog").showModal();
+      };
+      cloud.client.auth.onAuthStateChange((event,session)=>{setTimeout(()=>handleSession(session),0)});
+      window.addEventListener("online",()=>{if(cloud.user)loadAll()});
+      window.addEventListener("offline",()=>setStatus("offline","Geen internet: wijzigingen worden later verstuurd."));
+    }
+    initializeTriangleSelector();
+    initializeBlendSelectors();
+    render();
+    calculateBlend();
+    initCloud();
+  </script>
+</body>
+</html>
